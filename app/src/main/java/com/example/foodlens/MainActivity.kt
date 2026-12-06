@@ -63,7 +63,7 @@ private class Store(ctx:Context) {
     var provider by remember{ mutableStateOf(store.get("provider","openai")) }
     var apiKey by remember{ mutableStateOf(store.get("apiKey")) }; var geminiKey by remember{ mutableStateOf(store.get("geminiKey")) }
     var model by remember{ mutableStateOf(store.get("model","gpt-4.1-mini")) }
-    var goal by remember{ mutableIntStateOf(store.get("goal","2000").toIntOrNull()?:2000) }
+    var goal by remember{ mutableIntStateOf(store.get("goal","2000").toIntOrNull()?:2000) }; var goalText by remember{ mutableStateOf(goal.toString()) }; var settingsStatus by remember{ mutableStateOf("") }
     var age by remember{ mutableStateOf(store.get("age")) }; var height by remember{ mutableStateOf(store.get("height")) }; var weight by remember{ mutableStateOf(store.get("weight")) }; var sex by remember{ mutableStateOf(store.get("sex","Мужской")) }; var activity by remember{ mutableStateOf(store.get("activity","Умеренная")) }
     var photo by remember{ mutableStateOf<Bitmap?>(null) }; var photoBase64 by remember{ mutableStateOf("") }
     var meal by remember{ mutableStateOf("Обед") }; var extra by remember{ mutableStateOf("") }; var result by remember{ mutableStateOf<Nutrition?>(null) }; var loading by remember{ mutableStateOf(false) }; var status by remember{ mutableStateOf("") }
@@ -121,20 +121,20 @@ private class Store(ctx:Context) {
                 else -> Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                     Text("Настройки",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
                     Text("Подключение ИИ",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
-                    OutlinedTextField(apiKey,{apiKey=it;store.put("apiKey",it)},label={Text("OpenAI API key")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-                    OutlinedTextField(model,{model=it;store.put("model",it)},label={Text("Модель OpenAI")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-                    OutlinedTextField(geminiKey,{geminiKey=it;store.put("geminiKey",it)},label={Text("Google Gemini API key")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                    OutlinedTextField(apiKey,{apiKey=it;settingsStatus=""},label={Text("OpenAI API key")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                    OutlinedTextField(model,{model=it;settingsStatus=""},label={Text("Модель OpenAI")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                    OutlinedTextField(geminiKey,{geminiKey=it;settingsStatus=""},label={Text("Google Gemini API key")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                     Text("Ключи хранятся локально на устройстве. Запросы с фото отправляются напрямую выбранному провайдеру.",style=MaterialTheme.typography.bodySmall)
                     Divider(); Text("Норма калорий",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
-                    OutlinedTextField(goal.toString(),{goal=it.toIntOrNull()?:goal;store.put("goal",it)},label={Text("Цель ккал в день")},modifier=Modifier.fillMaxWidth())
+                    OutlinedTextField(goalText,{goalText=it;goal=it.toIntOrNull()?:goal;settingsStatus=""},label={Text("Цель ккал в день")},modifier=Modifier.fillMaxWidth())
                     Text("Калькулятор базовой нормы (Mifflin–St Jeor)",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
-                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){OutlinedTextField(age,{age=it;store.put("age",it)},label={Text("Возраст")},modifier=Modifier.weight(1f));OutlinedTextField(height,{height=it;store.put("height",it)},label={Text("Рост, см")},modifier=Modifier.weight(1f));OutlinedTextField(weight,{weight=it;store.put("weight",it)},label={Text("Вес, кг")},modifier=Modifier.weight(1f))}
-                    Text("Пол"); Row { listOf("Мужской","Женский").forEach{FilterChip(selected=sex==it,onClick={sex=it;store.put("sex",it)},label={Text(it)},modifier=Modifier.padding(end=8.dp))} }
-                    Text("Активность"); listOf("Минимальная","Низкая","Умеренная","Высокая","Очень высокая").forEach{FilterChip(selected=activity==it,onClick={activity=it;store.put("activity",it)},label={Text(it)})}
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){OutlinedTextField(age,{age=it;settingsStatus=""},label={Text("Возраст")},modifier=Modifier.weight(1f));OutlinedTextField(height,{height=it;settingsStatus=""},label={Text("Рост, см")},modifier=Modifier.weight(1f));OutlinedTextField(weight,{weight=it;settingsStatus=""},label={Text("Вес, кг")},modifier=Modifier.weight(1f))}
+                    Text("Пол"); Row { listOf("Мужской","Женский").forEach{FilterChip(selected=sex==it,onClick={sex=it;settingsStatus=""},label={Text(it)},modifier=Modifier.padding(end=8.dp))} }
+                    Text("Активность"); listOf("Минимальная","Низкая","Умеренная","Высокая","Очень высокая").forEach{FilterChip(selected=activity==it,onClick={activity=it;settingsStatus=""},label={Text(it)})}
                     val a=age.toIntOrNull();val h=height.toDoubleOrNull();val w=weight.toDoubleOrNull(); val bmr=if(a!=null&&h!=null&&w!=null) (10*w+6.25*h-5*a+(if(sex=="Мужской")5 else -161)).toInt() else null
                     val mult=when(activity){"Минимальная"->1.2;"Низкая"->1.375;"Умеренная"->1.55;"Высокая"->1.725;else->1.9}
-                    if(bmr!=null){Card { Column(Modifier.padding(14.dp)){Text("Основной обмен: $bmr ккал");Text("Поддержание веса: ${(bmr*mult).toInt()} ккал");Text("Ориентир для снижения веса: ${(bmr*mult-300).toInt()}–${(bmr*mult-500).toInt()} ккал");Button(onClick={goal=(bmr*mult).toInt();store.put("goal",goal.toString())}){Text("Установить поддержание как цель")}} }}
-                    Text("Расчёт — ориентировочный. При беременности, заболеваниях или лечебной диете норму лучше согласовать со специалистом.",style=MaterialTheme.typography.bodySmall)
+                    if(bmr!=null){Card { Column(Modifier.padding(14.dp)){Text("Основной обмен: $bmr ккал");Text("Поддержание веса: ${(bmr*mult).toInt()} ккал");Text("Ориентир для снижения веса: ${(bmr*mult-300).toInt()}–${(bmr*mult-500).toInt()} ккал");Button(onClick={goal=(bmr*mult).toInt();goalText=goal.toString();settingsStatus=""}){Text("Установить поддержание как цель")}} }}
+                    Button(onClick={ val parsedGoal=goalText.toIntOrNull(); if(parsedGoal==null||parsedGoal<=0){settingsStatus="Укажи корректную цель калорий больше нуля."}else{goal=parsedGoal;store.put("apiKey",apiKey);store.put("model",model);store.put("geminiKey",geminiKey);store.put("goal",goal.toString());store.put("age",age);store.put("height",height);store.put("weight",weight);store.put("sex",sex);store.put("activity",activity);settingsStatus="Настройки сохранены."} },modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Save,null);Spacer(Modifier.width(8.dp));Text("Сохранить настройки")}\n                    if(settingsStatus.isNotBlank()) Text(settingsStatus,style=MaterialTheme.typography.bodySmall,color=if(settingsStatus=="Настройки сохранены.") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)\n                    Text("Расчёт — ориентировочный. При беременности, заболеваниях или лечебной диете норму лучше согласовать со специалистом.",style=MaterialTheme.typography.bodySmall)
                 }
             }
         }
