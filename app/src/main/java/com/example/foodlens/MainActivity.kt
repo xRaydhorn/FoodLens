@@ -184,7 +184,7 @@ private object Ai {
     private fun gemini(key:String,img:String,prompt:String):String {
         val part=JSONObject().put("inline_data",JSONObject().put("mime_type","image/jpeg").put("data",img));val text=JSONObject().put("text",prompt)
         val body=JSONObject().put("contents",JSONArray().put(JSONObject().put("parts",JSONArray().put(text).put(part)))).put("generationConfig",JSONObject().put("responseMimeType","application/json")).toString()
-        val req=Request.Builder().url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent").header("x-goog-api-key",key).post(body.toRequestBody("application/json".toMediaType())).build()
+        val req=Request.Builder().url("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent").header("x-goog-api-key",key).post(body.toRequestBody("application/json".toMediaType())).build()
         client.newCall(req).execute().use{r->val s=r.body?.string().orEmpty();if(!r.isSuccessful)throw Exception("Gemini ${r.code}: ${s.take(300)}");return clean(JSONObject(s).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text"))}
     }
     private fun clean(s:String):String { val t=s.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim();val a=t.indexOf('{');val b=t.lastIndexOf('}');if(a<0||b<a)throw Exception("ИИ вернул ответ не в формате JSON: ${t.take(150)}");return t.substring(a,b+1) }
