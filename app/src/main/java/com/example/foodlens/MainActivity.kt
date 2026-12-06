@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -34,6 +35,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -65,10 +67,20 @@ private class Store(ctx:Context) {
     var model by remember{ mutableStateOf(store.get("model","gpt-4.1-mini")) }
     var goal by remember{ mutableIntStateOf(store.get("goal","2000").toIntOrNull()?:2000) }; var goalText by remember{ mutableStateOf(goal.toString()) }; var settingsStatus by remember{ mutableStateOf("") }
     var age by remember{ mutableStateOf(store.get("age")) }; var height by remember{ mutableStateOf(store.get("height")) }; var weight by remember{ mutableStateOf(store.get("weight")) }; var sex by remember{ mutableStateOf(store.get("sex","Мужской")) }; var activity by remember{ mutableStateOf(store.get("activity","Умеренная")) }
-    var photo by remember{ mutableStateOf<Bitmap?>(null) }; var photoBase64 by remember{ mutableStateOf("") }
+    var photo by remember{ mutableStateOf<Bitmap?>(null) }; var photoBase64 by remember{ mutableStateOf("") }; var cameraUri by remember{ mutableStateOf<Uri?>(null) }
     var meal by remember{ mutableStateOf("Обед") }; var extra by remember{ mutableStateOf("") }; var result by remember{ mutableStateOf<Nutrition?>(null) }; var loading by remember{ mutableStateOf(false) }; var status by remember{ mutableStateOf("") }
     var editName by remember{ mutableStateOf("") }; var editGrams by remember{ mutableStateOf("100") }; var editKcal by remember{ mutableStateOf("0") }; var editP by remember{ mutableStateOf("0") }; var editF by remember{ mutableStateOf("0") }; var editC by remember{ mutableStateOf("0") }
     val picker= rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){ uri:Uri? -> if(uri!=null){ try { val bmp=ctx.contentResolver.openInputStream(uri)?.use{BitmapFactory.decodeStream(it)}; if(bmp!=null){ val scaled=scale(bmp); photo=scaled; photoBase64=encode(scaled); status="Фото готово. Проверь, что вес на дисплее весов читается." } } catch(e:Exception){status="Не удалось открыть фото: ${e.message}"} } }
+    val camera= rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()){ ok ->
+        val uri=cameraUri
+        if(ok && uri!=null){
+            try {
+                val bmp=ctx.contentResolver.openInputStream(uri)?.use{BitmapFactory.decodeStream(it)}
+                if(bmp!=null){ val scaled=scale(bmp); photo=scaled; photoBase64=encode(scaled); status="Снимок готов и прикреплён. Можно сразу запускать распознавание." }
+                else status="Камера сделала снимок, но не удалось прочитать файл."
+            } catch(e:Exception){ status="Не удалось загрузить снимок: ${e.message}" }
+        } else { status="Съёмка отменена." }
+    }
     val today=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
     val todayEntries=entries.filter{it.date==today}; val consumed=todayEntries.sumOf{it.kcal}; val remain=goal-consumed
     MaterialTheme(colorScheme=lightColorScheme(primary=androidx.compose.ui.graphics.Color(0xFF236B55),secondary=androidx.compose.ui.graphics.Color(0xFF8AB7A5))) {
@@ -84,6 +96,14 @@ private class Store(ctx:Context) {
                     item { Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){ listOf("Завтрак","Обед","Ужин","Перекус").forEach{ FilterChip(selected=meal==it,onClick={meal=it},label={Text(it)}) } } }
                     item { Card { Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                         if(photo!=null) Image(photo!!.asImageBitmap(),null,Modifier.fillMaxWidth().heightIn(max=220.dp))
+                        Button(onClick={
+                            try {
+                                val file=File.createTempFile("foodlens_camera_", ".jpg", ctx.cacheDir)
+                                val uri=FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+                                cameraUri=uri
+                                camera.launch(uri)
+                            } catch(e:Exception){ status="Не удалось открыть камеру: ${e.message}" }
+                        },modifier=Modifier.fillMaxWidth(),enabled=!loading){Icon(Icons.Default.PhotoCamera,null); Spacer(Modifier.width(8.dp));Text("Сделать фото камерой")}
                         Button(onClick={picker.launch("image/*")},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.AddAPhoto,null); Spacer(Modifier.width(8.dp));Text(if(photo==null) "Выбрать фото еды и весов" else "Заменить фото")}
                         OutlinedTextField(value=extra,onValueChange={extra=it},label={Text("Уточнение для ИИ (необязательно)")},placeholder={Text("Например: куриная грудка без масла, вес на весах 235 г")},modifier=Modifier.fillMaxWidth(),minLines=2)
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){ OutlinedButton(onClick={provider="openai"},modifier=Modifier.weight(1f),enabled=!loading){Text("ChatGPT")}; OutlinedButton(onClick={provider="gemini"},modifier=Modifier.weight(1f),enabled=!loading){Text("Gemini")} }
@@ -134,7 +154,7 @@ private class Store(ctx:Context) {
                     val a=age.toIntOrNull();val h=height.toDoubleOrNull();val w=weight.toDoubleOrNull(); val bmr=if(a!=null&&h!=null&&w!=null) (10*w+6.25*h-5*a+(if(sex=="Мужской")5 else -161)).toInt() else null
                     val mult=when(activity){"Минимальная"->1.2;"Низкая"->1.375;"Умеренная"->1.55;"Высокая"->1.725;else->1.9}
                     if(bmr!=null){Card { Column(Modifier.padding(14.dp)){Text("Основной обмен: $bmr ккал");Text("Поддержание веса: ${(bmr*mult).toInt()} ккал");Text("Ориентир для снижения веса: ${(bmr*mult-300).toInt()}–${(bmr*mult-500).toInt()} ккал");Button(onClick={goal=(bmr*mult).toInt();goalText=goal.toString();settingsStatus=""}){Text("Установить поддержание как цель")}} }}
-                    Button(onClick={ val parsedGoal=goalText.toIntOrNull(); if(parsedGoal==null||parsedGoal<=0){settingsStatus="Укажи корректную цель калорий больше нуля."}else{goal=parsedGoal;store.put("apiKey",apiKey);store.put("model",model);store.put("geminiKey",geminiKey);store.put("goal",goal.toString());store.put("age",age);store.put("height",height);store.put("weight",weight);store.put("sex",sex);store.put("activity",activity);settingsStatus="Настройки сохранены."} },modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Save,null);Spacer(Modifier.width(8.dp));Text("Сохранить настройки")}
+                    Button(onClick={ val parsedGoal=goalText.toIntOrNull(); if(parsedGoal==null||parsedGoal<=0){settingsStatus="Укажи корректную цель калорий больше нуля."}else{goal=parsedGoal;store.put("provider",provider);store.put("apiKey",apiKey);store.put("model",model);store.put("geminiKey",geminiKey);store.put("goal",goal.toString());store.put("age",age);store.put("height",height);store.put("weight",weight);store.put("sex",sex);store.put("activity",activity);settingsStatus="Настройки сохранены."} },modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Save,null);Spacer(Modifier.width(8.dp));Text("Сохранить настройки")}
                     if(settingsStatus.isNotBlank()) Text(settingsStatus,style=MaterialTheme.typography.bodySmall,color=if(settingsStatus=="Настройки сохранены.") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                     Text("Расчёт — ориентировочный. При беременности, заболеваниях или лечебной диете норму лучше согласовать со специалистом.",style=MaterialTheme.typography.bodySmall)
                 }
